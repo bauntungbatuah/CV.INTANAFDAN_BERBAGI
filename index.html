@@ -73,6 +73,48 @@ body {
   margin: 0 8px;
 }
 
+/* Layer Switcher */
+.layer-switcher {
+  position: fixed;
+  top: 100px;
+  right: 12px;
+  z-index: 1000;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.layer-btn {
+  padding: 12px 16px;
+  border: none;
+  background: white;
+  font-size: 13px;
+  font-weight: 600;
+  color: #666;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 120px;
+}
+
+.layer-btn:first-child {
+  border-bottom: 1px solid #eee;
+}
+
+.layer-btn.active {
+  background: #e3f2fd;
+  color: #1976d2;
+}
+
+.layer-icon {
+  font-size: 16px;
+}
+
 /* Hint */
 .hint {
   position: fixed;
@@ -201,6 +243,18 @@ body {
   </div>
 </div>
 
+<!-- Layer Switcher -->
+<div class="layer-switcher">
+  <button class="layer-btn active" onclick="setLayer('osm')" id="btnOsm">
+    <span class="layer-icon">🗺️</span>
+    <span>Peta</span>
+  </button>
+  <button class="layer-btn" onclick="setLayer('satelit')" id="btnSat">
+    <span class="layer-icon">🛰️</span>
+    <span>Satelit</span>
+  </button>
+</div>
+
 <!-- Hint -->
 <div class="hint">
   👆 Klik peta = Tambah | Klik marker = Ubah | Tahan = Hapus
@@ -229,18 +283,48 @@ function saveData() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(houses));
 }
 
-// ==================== MAP ====================
+// ==================== MAP & LAYERS ====================
 const map = L.map('map', {
   zoomControl: true,
   attributionControl: false
 }).setView([-6.2, 106.8], 13);
 
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+// Layer Peta Biasa (OpenStreetMap)
+const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19
-}).addTo(map);
+});
+
+// Layer Satelit (ESRI)
+const satelitLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom: 19,
+  attribution: 'Esri'
+});
+
+// Default layer
+osmLayer.addTo(map);
 
 // Move zoom control
 map.zoomControl.setPosition('topright');
+
+// ==================== LAYER SWITCHER ====================
+function setLayer(type) {
+  const btnOsm = document.getElementById('btnOsm');
+  const btnSat = document.getElementById('btnSat');
+  
+  if (type === 'osm') {
+    map.removeLayer(satelitLayer);
+    osmLayer.addTo(map);
+    btnOsm.classList.add('active');
+    btnSat.classList.remove('active');
+    showToast('🗺️ Mode Peta Biasa');
+  } else {
+    map.removeLayer(osmLayer);
+    satelitLayer.addTo(map);
+    btnSat.classList.add('active');
+    btnOsm.classList.remove('active');
+    showToast('🛰️ Mode Satelit');
+  }
+}
 
 // ==================== MARKER FUNCTIONS ====================
 function createIcon(isDone, number) {
@@ -283,14 +367,13 @@ function renderMarkers() {
       pressTimer = setTimeout(() => {
         isLongPress = true;
         deleteHouse(index);
-      }, 600); // 600ms = long press
+      }, 600);
     });
     
     marker.on('mouseup mouseleave touchend touchcancel', (e) => {
       clearTimeout(pressTimer);
     });
     
-    // Prevent context menu on long press
     marker.on('contextmenu', (e) => {
       L.DomEvent.preventDefault(e);
       deleteHouse(index);
@@ -316,7 +399,7 @@ function addHouse(lat, lng) {
   saveData();
   renderMarkers();
   
-  // Pulse effect on last marker
+  // Pulse effect
   const lastMarker = markers[markers.length - 1];
   if (lastMarker) {
     const pulse = document.createElement('div');
@@ -373,7 +456,6 @@ map.on('click', (e) => {
   addHouse(e.latlng.lat, e.latlng.lng);
 });
 
-// Prevent context menu on map (allow on markers only)
 map.on('contextmenu', (e) => {
   L.DomEvent.stopPropagation(e);
 });
@@ -382,7 +464,6 @@ map.on('contextmenu', (e) => {
 loadData();
 renderMarkers();
 
-// First time hint
 if (houses.length === 0) {
   setTimeout(() => {
     showToast('👆 Klik di peta untuk menambah rumah pertama');
